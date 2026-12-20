@@ -1,0 +1,42 @@
+name: Publish synthetic review
+run-name: "synthetic ${{ inputs.result }} · ${{ inputs.head }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      head:
+        required: true
+        type: string
+      result:
+        required: true
+        type: choice
+        options: [success, failure]
+
+permissions:
+  pull-requests: read
+  statuses: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Publish only against the exact test PR head
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ inputs.head }}
+          RESULT: ${{ inputs.result }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == "Sangeok/required-check-lab-7c652fe7" ]]
+          [[ "$GITHUB_REF" == "refs/heads/main" ]]
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$RESULT" == 'success' || "$RESULT" == 'failure' ]]
+          full=$(gh api "repos/$GITHUB_REPOSITORY/pulls/1" --jq '[.state,.base.ref,.head.ref,.head.repo.full_name,.head.sha] | join(":")')
+          [[ "$full" == "open:lab-base-7c652fe7:lab-head-7c652fe7:$GITHUB_REPOSITORY:$HEAD_SHA" ]]
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" \
+            -f state="$RESULT" -f context="fixture/exact-head-7c652fe7" \
+            -f description="Synthetic GitHub Actions fixture" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --jq '{id,state,context,creator:.creator.login,target_url}'
